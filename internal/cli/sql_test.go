@@ -4,12 +4,57 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jpaddison3/betterheap/internal/config"
 	"github.com/jpaddison3/betterheap/internal/envelope"
 	"github.com/jpaddison3/betterheap/internal/routing"
 	"github.com/jpaddison3/betterheap/internal/source"
 )
 
 var tmplSrc = &source.Source{TeamID: 1, TableName: "x"}
+
+func TestSQLWindow(t *testing.T) {
+	saved := qf
+	defer func() { qf = saved }()
+	const query = "SELECT count() FROM {logs} WHERE dt > '2026-12-14 18:00:00'"
+	for _, tc := range []struct {
+		name, sql, since, until, defaultSince, tier string
+		live, allTime, refuse                       bool
+	}{
+		{name: "no bounds", sql: "SELECT count() FROM {logs}", refuse: true},
+		{name: "SQL date filter", sql: query, refuse: true},
+		{name: "explicit auto", sql: query, tier: "auto", refuse: true},
+		{name: "all-time alone still routes live", sql: query, allTime: true, refuse: true},
+		{name: "since", sql: query, since: "7d"},
+		{name: "until", sql: query, until: "yesterday"},
+		{name: "configured since", sql: query, defaultSince: "7d"},
+		{name: "live", sql: query, live: true},
+		{name: "tier live", sql: query, tier: "live"},
+		{name: "both tiers", sql: query, tier: "both", allTime: true},
+		{name: "archive", sql: query, tier: "archive", allTime: true},
+		{name: "direct tables", sql: "SELECT {message} FROM {live} UNION ALL SELECT {message} FROM {archive}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &appEnv{cfg: &config.Store{File: config.File{Since: tc.defaultSince}}}
+			qf.since, qf.until, qf.tier = tc.since, tc.until, tc.tier
+			qf.live, qf.allTime = tc.live, tc.allTime
+			err := a.validateSQLWindow(tc.sql)
+			if !tc.refuse {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("expected refusal")
+			}
+			for _, hint := range []string{"{logs}", "live buffer", "WHERE", "--since", "--live", "--tier both --all-time"} {
+				if !strings.Contains(err.Error(), hint) {
+					t.Errorf("missing %q in %q", hint, err)
+				}
+			}
+		})
+	}
+}
 
 func livePlan() *routing.Plan {
 	return &routing.Plan{Tiers: []routing.TierQuery{{

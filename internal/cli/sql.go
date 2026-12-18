@@ -36,6 +36,11 @@ Or use template tokens that expand for the active source (-s) and window:
   {live}    remote(<live table>)        {archive}  s3Cluster(primary, <archive table>)
   {message} {level} {module} {env} {status} {request_id} {path} {dt}
 
+For {logs}, pass --since or --until, set a default since, or use --live for
+the live buffer alone. A SQL WHERE clause cannot widen the window. To read
+both tiers without a time bound, use --tier both --all-time with no configured
+since default.
+
   betterheap sql "SELECT dt, {message} AS msg FROM {logs} WHERE {level}='error' ORDER BY dt DESC LIMIT 50" --since 7d
 
 A FORMAT clause matching --format is appended unless your query already has one.`,
@@ -50,6 +55,9 @@ A FORMAT clause matching --format is appended unless your query already has one.
 		sql := strings.TrimSpace(args[0])
 
 		if templateToken.MatchString(sql) {
+			if err := a.validateSQLWindow(sql); err != nil {
+				return err
+			}
 			src, prof, plan, err := a.routeFor(flagSource, "")
 			if err != nil {
 				return err
@@ -80,6 +88,22 @@ A FORMAT clause matching --format is appended unless your query already has one.
 		}
 		return nil
 	},
+}
+
+// Auto routing without bounds reads only the live buffer, even with --all-time.
+// Catch that before source discovery or the horizon probe.
+func (a *appEnv) validateSQLWindow(sql string) error {
+	if !strings.Contains(sql, "{logs}") || a.cfg.Since(qf.since) != "" || qf.until != "" {
+		return nil
+	}
+	mode, err := tierMode()
+	if err != nil {
+		return err
+	}
+	if mode == routing.TierAuto {
+		return fmt.Errorf("{logs} without a time window would read only the live buffer. A SQL WHERE clause cannot widen it. Pass --since (e.g. --since 7d) or --until, --live for live only, or --tier both --all-time for all history")
+	}
+	return nil
 }
 
 // expandTemplate replaces {…} tokens with tier-routed relations and envelope
