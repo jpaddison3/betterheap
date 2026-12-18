@@ -81,6 +81,12 @@ betterheap sql "SELECT {level} AS lvl, count() FROM {logs} GROUP BY lvl" --since
 the active source — so even hand-written SQL stays tier- and envelope-aware.
 `--jq` runs an embedded jq program over each row (no external `jq` needed).
 
+**Give `{logs}` a time window.** A SQL `WHERE dt >= ...` filter only narrows
+the rows that betterheap reads. Automatic routing requires `--since`,
+`--until`, or a configured `since` default. Use `--live` to read just the live
+buffer. For an unbounded read across both tiers, use `--tier both --all-time`
+with no configured window. `--all-time` alone only permits an archive scan.
+
 ### Tier-aware time routing
 
 For any time-bounded query betterheap:
