@@ -38,7 +38,8 @@ Or use template tokens that expand for the active source (-s) and window:
 
 For {logs}, pass --since or --until, set a default since, or use --live for
 the live buffer alone. A SQL WHERE clause cannot widen the window. To read
-both tiers without a time bound, use --tier both --all-time.
+both tiers without a time bound, use --tier both --all-time with no configured
+since default.
 
   betterheap sql "SELECT dt, {message} AS msg FROM {logs} WHERE {level}='error' ORDER BY dt DESC LIMIT 50" --since 7d
 
