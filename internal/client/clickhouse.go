@@ -119,6 +119,12 @@ func (c *QueryClient) streamOnce(ctx context.Context, body string, fn func(Row) 
 	req.Header.Set("Content-Type", "text/plain")
 	req.SetBasicAuth(c.Username, c.Password)
 
+	slot, err := acquireQuerySlot(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	defer slot.Close()
+
 	if c.Verbose {
 		fmt.Fprintf(stderr, "> POST %s\n", c.BaseURL)
 		for _, line := range strings.Split(body, "\n") {
@@ -194,6 +200,13 @@ func (c *QueryClient) RawBytes(ctx context.Context, sql string) ([]byte, error) 
 	}
 	req.Header.Set("Content-Type", "text/plain")
 	req.SetBasicAuth(c.Username, c.Password)
+
+	slot, err := acquireQuerySlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer slot.Close()
+
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err
