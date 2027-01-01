@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -39,16 +40,37 @@ func TestSQLQueryLimit(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 
-	for _, kill := range []bool{false, true} {
-		t.Run(fmt.Sprintf("kill=%t", kill), func(t *testing.T) {
-			const count = 6
+	const count = 6
+	for _, tc := range []struct {
+		name  string
+		limit int
+		kill  bool
+	}{
+		{"uncapped by default", 0, false},
+		{"two slots", 2, false},
+		{"killed holder", 2, true},
+		{"three slots", 3, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			env := []string{"HOME=" + home, "USERPROFILE=" + home}
+			want := tc.limit
+			if tc.limit == 0 {
+				want = count
+			} else {
+				set := exec.Command(bin, "config", "concurrency", strconv.Itoa(tc.limit))
+				set.Env = env
+				if out, err := set.CombinedOutput(); err != nil {
+					t.Fatalf("configure: %v\n%s", err, out)
+				}
+			}
 			started := make(chan int, count)
 			waiting := make(chan struct{}, count)
 			release := make(chan struct{})
 			var active atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				id, _ := strconv.Atoi(r.URL.Path[1:])
-				if n := active.Add(1); !kill && n > 2 {
+				if n := active.Add(1); !tc.kill && int(n) > want {
 					t.Errorf("%d concurrent queries", n)
 				}
 				// Send headers so a lock dropped as soon as HTTP.Do returns
@@ -71,11 +93,10 @@ func TestSQLQueryLimit(t *testing.T) {
 			var stderr [count]diagnostics
 			for i := range cmds {
 				cmd := exec.CommandContext(ctx, bin, "sql", "SELECT 1")
-				cmd.Env = []string{
-					"HOME=" + dir, "USERPROFILE=" + dir,
-					fmt.Sprintf("BETTERHEAP_CONFIG=%s/%d/config.json", dir, i),
+				cmd.Env = append(env,
+					fmt.Sprintf("BETTERHEAP_CONFIG=%s/%d/config.json", home, i),
 					fmt.Sprintf("BETTERHEAP_QUERY_HOST=%s/%d", server.URL, i),
-				}
+				)
 				stderr[i].waiting = waiting
 				cmd.Stdout, cmd.Stderr = &stdout[i], &stderr[i]
 				if err := cmd.Start(); err != nil {
@@ -99,11 +120,16 @@ func TestSQLQueryLimit(t *testing.T) {
 					t.Fatal("timed out waiting for queries to start or queue")
 				}
 			}
-			if len(holders) != 2 {
-				t.Fatalf("got %d simultaneous requests, want 2", len(holders))
+			if len(holders) != want {
+				t.Fatalf("got %d simultaneous requests, want %d", len(holders), want)
+			}
+			if tc.limit == 0 {
+				if _, err := os.Stat(filepath.Join(home, ".betterheap")); !os.IsNotExist(err) {
+					t.Fatalf("uncapped queries should not create ~/.betterheap, stat error: %v", err)
+				}
 			}
 			killed := -1
-			if kill {
+			if tc.kill {
 				killed = holders[0]
 				if err := cmds[killed].Process.Kill(); err != nil {
 					t.Fatal(err)

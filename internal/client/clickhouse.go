@@ -123,7 +123,9 @@ func (c *QueryClient) streamOnce(ctx context.Context, body string, fn func(Row) 
 	if err != nil {
 		return 0, false, err
 	}
-	defer slot.Close()
+	if slot != nil {
+		defer slot.Close()
+	}
 
 	if c.Verbose {
 		fmt.Fprintf(stderr, "> POST %s\n", c.BaseURL)
@@ -205,7 +207,9 @@ func (c *QueryClient) RawBytes(ctx context.Context, sql string) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer slot.Close()
+	if slot != nil {
+		defer slot.Close()
+	}
 
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
