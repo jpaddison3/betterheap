@@ -19,6 +19,27 @@ var configCmd = &cobra.Command{
   api_token  query_username  query_password (prefer 'auth login' for secrets)`,
 }
 
+var configConcurrencyCmd = &cobra.Command{
+	Use:   "concurrency [N]",
+	Short: "Show or set the concurrent query limit for all profiles (0 = uncapped, the default)",
+	Long: `With no argument, print the local concurrency limit. Set it to 1–1024 to
+queue excess queries across processes sharing a home directory, or 0 to
+disable it. This setting is independent of --config and BETTERHEAP_CONFIG.`,
+	Example: "  betterheap config concurrency 2",
+	Args:    cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 {
+			return config.SetConcurrency(args[0])
+		}
+		c, err := config.LoadConcurrency()
+		if err != nil {
+			return err
+		}
+		fmt.Println(c.Limit)
+		return nil
+	},
+}
+
 var configGetCmd = &cobra.Command{
 	Use:   "get",
 	Short: "Print the config file (secrets redacted)",
@@ -98,5 +119,5 @@ var configPathCmd = &cobra.Command{
 }
 
 func init() {
-	configCmd.AddCommand(configGetCmd, configSetCmd, configEditCmd, configPathCmd)
+	configCmd.AddCommand(configConcurrencyCmd, configGetCmd, configSetCmd, configEditCmd, configPathCmd)
 }

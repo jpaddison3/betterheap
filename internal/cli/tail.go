@@ -93,7 +93,10 @@ func runTail(srcName string) error {
 	if qf.follow {
 		win = routing.Window{} // live buffer, unbounded recent
 	}
-	plan, err := a.eng.Plan(ctx(), src, win, mode, qf.allTime)
+	plan, err := a.eng.Plan(c, src, win, mode, qf.allTime)
+	if c.Err() != nil {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -104,10 +107,13 @@ func runTail(srcName string) error {
 	// Initial batch: newest N, then reversed to read chronologically.
 	spec := query.Spec{Source: src, Profile: prof, Plan: plan, Fields: fields, Filter: filter, Limit: limit, Desc: true}
 	var rows []client.Row
-	if _, _, err := query.Run(ctx(), a.qc, spec, func(r client.Row) error {
+	if _, _, err := query.Run(c, a.qc, spec, func(r client.Row) error {
 		rows = append(rows, r)
 		return nil
 	}); err != nil {
+		if c.Err() != nil {
+			return nil
+		}
 		return classify(err)
 	}
 	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {

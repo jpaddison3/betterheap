@@ -3,6 +3,7 @@ module github.com/jpaddison3/betterheap
 go 1.26.3
 
 require (
+	github.com/gofrs/flock v0.13.0
 	github.com/itchyny/gojq v0.12.19
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/term v0.43.0

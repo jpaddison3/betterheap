@@ -56,6 +56,31 @@ default limit.)
 | Query password     | `BETTERHEAP_QUERY_PASSWORD`                       | `BETTERSTACK_QUERY_PASSWORD`|
 | Region / host      | `BETTERHEAP_REGION` / `BETTERHEAP_QUERY_HOST`     | `BSLOG_QUERY_HOST`          |
 
+## Concurrent queries
+
+By default, betterheap sends queries immediately with **no local cap** and
+creates no lock files. To leave capacity for other clients using the same
+database account, set a limit across all processes sharing your home directory.
+
+```sh
+betterheap config concurrency     # print the current limit (0 = uncapped)
+betterheap config concurrency 2   # allow two simultaneous queries
+betterheap config concurrency 0   # turn off the cap
+```
+
+The setting lives in `~/.betterheap/concurrency` and applies across profiles,
+including `--config` and `BETTERHEAP_CONFIG`. Setting a limit (1–1024) prepares
+one lock file per slot in `~/.betterheap/cache`. Run the setup command with
+write access before using a read-only sandbox. Leave the files in place.
+Changing the setting affects new and waiting queries. Running queries finish
+under the previous setting.
+
+Extra queries wait and print a notice to stderr. If the wait persists, check
+for a paused pipeline or pager holding a response open. On macOS,
+`lsof ~/.betterheap/cache/query-*.lock` shows the holders. Exiting releases a
+slot even when a process is killed. Other machines and older builds don't
+participate in the limit.
+
 ## Usage
 
 ```sh
