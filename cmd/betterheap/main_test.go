@@ -35,8 +35,7 @@ func TestSQLQueryLimit(t *testing.T) {
 	// Isolate the real binary's lock files from any queries running on this Mac.
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "betterheap.exe")
-	flags := fmt.Sprintf("-X 'github.com/jpaddison3/betterheap/internal/client.queryLockRoot=%s'", dir)
-	if out, err := exec.Command("go", "build", "-ldflags", flags, "-o", bin, ".").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 
@@ -72,7 +71,11 @@ func TestSQLQueryLimit(t *testing.T) {
 			var stderr [count]diagnostics
 			for i := range cmds {
 				cmd := exec.CommandContext(ctx, bin, "sql", "SELECT 1")
-				cmd.Env = []string{"HOME=" + dir, fmt.Sprintf("BETTERHEAP_QUERY_HOST=%s/%d", server.URL, i)}
+				cmd.Env = []string{
+					"HOME=" + dir, "USERPROFILE=" + dir,
+					fmt.Sprintf("BETTERHEAP_CONFIG=%s/%d/config.json", dir, i),
+					fmt.Sprintf("BETTERHEAP_QUERY_HOST=%s/%d", server.URL, i),
+				}
 				stderr[i].waiting = waiting
 				cmd.Stdout, cmd.Stderr = &stdout[i], &stderr[i]
 				if err := cmd.Start(); err != nil {

@@ -11,9 +11,9 @@ import (
 )
 
 func TestStreamSharesSlotsWithSQL(t *testing.T) {
-	old := queryLockRoot
-	queryLockRoot = t.TempDir()
-	defer func() { queryLockRoot = old }()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, `{"value":1}`)

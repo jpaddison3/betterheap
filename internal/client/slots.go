@@ -2,37 +2,51 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/gofrs/flock"
 )
 
-// Use one location across shells and agent sandboxes. They can have different
-// TMPDIRs and config paths, and the sandbox can't write to ~/Library/Caches.
-var queryLockRoot string // set at link time for isolated CLI tests
-
-func acquireQuerySlot(ctx context.Context) (*flock.Flock, error) {
-	root := queryLockRoot
-	if root == "" {
-		root = "/tmp"
-		if runtime.GOOS == "windows" {
-			root = os.TempDir()
-		}
+// Keep one pair of slots across shells, even with different config paths or
+// TMPDIRs. A single query with write access prepares both files for agents
+// whose sandboxes can only open existing files in the user's home directory.
+func querySlots() ([]*flock.Flock, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
 	}
-	dir := filepath.Join(root, fmt.Sprintf("betterheap-%d", os.Getuid()))
+	dir := filepath.Join(home, ".betterheap", "cache")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("create query lock directory: %w", err)
+		return nil, err
 	}
 
-	// Leave two of Better Stack's four slots for production paging. Keep the
-	// files in place so every process locks the same inodes, even after a kill.
+	// Leave two of Better Stack's four slots for production paging. Never
+	// unlink the files. The OS releases the locks even if a process is killed.
 	slots := []*flock.Flock{
 		flock.New(filepath.Join(dir, "query-1.lock")),
 		flock.New(filepath.Join(dir, "query-2.lock")),
+	}
+	for _, slot := range slots {
+		f, err := os.OpenFile(slot.Path(), os.O_CREATE|os.O_RDONLY, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		f.Close()
+	}
+	return slots, nil
+}
+
+func acquireQuerySlot(ctx context.Context) (*flock.Flock, error) {
+	slots, err := querySlots()
+	if errors.Is(err, os.ErrPermission) {
+		return nil, fmt.Errorf("prepare query locks: %w. Run betterheap sql 'SELECT 1' once with write access to ~/.betterheap/cache", err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("prepare query locks: %w", err)
 	}
 	warned := false
 	for {

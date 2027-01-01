@@ -56,6 +56,19 @@ default limit.)
 | Query password     | `BETTERHEAP_QUERY_PASSWORD`                       | `BETTERSTACK_QUERY_PASSWORD`|
 | Region / host      | `BETTERHEAP_REGION` / `BETTERHEAP_QUERY_HOST`     | `BSLOG_QUERY_HOST`          |
 
+## Concurrent queries
+
+All betterheap processes sharing a home directory run at most two log queries
+at once, leaving room for other clients that use the same database account.
+Extra queries wait and print a notice to stderr. If the wait persists, check
+for a paused pipeline or pager holding a response open. On macOS,
+`lsof ~/.betterheap/cache/query-*.lock` shows which processes hold the slots.
+
+The first query creates both lock files. For a sandbox with read-only home
+access, run `betterheap sql 'SELECT 1'` once with write access before using it
+in the sandbox. Leave the files in place. Exiting releases the lock, even
+when a process is killed.
+
 ## Usage
 
 ```sh
